@@ -1,0 +1,182 @@
+function [streams] = nephronModel4(scenarioName, conc_Na, conc_K, conc_HCO3, conc_Urea, conc_Cl, conc_Glucose)
+% Simulates the 6 main tubule segments as
+%   distinct units, including separated cortical and medullary ducts.
+
+%  1. set up
+
+%% Initialize Plasma and GFR
+GFR_mL_per_min = 105;
+GFR = GFR_mL_per_min*60; % mL/hr
+
+healthy_Na    = 0.140;
+healthy_K     = 0.00425;
+healthy_HCO3  = 0.024;
+healthy_Urea  = 0.00475;
+healthy_Cl    = 0.101;
+healthy_glucose = 0.07;
+
+
+% Initialize a 7x8 matrix for the 7 key streams and 8 species (total + 7)
+streams = zeros(7, 8);
+blood = zeros;
+
+%  Calculate Stream 1: Fluid Entering the PCT 
+streams(1, 2) = conc_Na * GFR/1000;      % n_Na+
+streams(1, 3) = conc_K * GFR/1000;       % n_K+
+streams(1, 4) = conc_HCO3 * GFR/1000;    % n_HCO3-
+streams(1, 5) = conc_Urea * GFR/1000;    % n_Urea
+streams(1, 6) = conc_Cl * GFR/1000;      % n_Cl-
+streams(1, 7) = conc_Glucose * GFR/1000; % Glucose not finished
+streams(1, 8) = GFR / 18;                 % n_H2O, multiply by density of water (1g/1mL) and divided by water's molar mass (18g/mol)
+streams(1, 1) = sum(streams(1, 2:8));    % n_total
+blood(1, 2) = conc_Na * (60*1100-GFR)/1000;
+blood(1, 3) = conc_K * (1100*60-GFR)/1000;
+blood(1, 4) = conc_HCO3 * (1100*60-GFR)/1000;
+blood(1, 5) = conc_Urea * (1100*60-GFR)/1000;
+blood(1, 6) = conc_Cl * (1100*60-GFR)/1000;
+blood(1, 7) = conc_Glucose * (1100*60-GFR)/1000;
+blood(1, 8) = (1100*60-GFR)/18;
+blood(1, 1) = sum(blood(1, 2:8));
+% Units
+
+%  1. PCT [Input: Stream 1 -> Output: Stream 2] 
+reab_pct = [0.65; 0.5707; 0.85; 0.25; 0.60; 1.00; 0.66];
+remaining_pct = 1 - reab_pct;
+streams(2, 2:8) = streams(1, 2:8) .* remaining_pct';
+streams(2, 1) = sum(streams(2, 2:8));
+blood(2, 2:8) = blood(1, 2:8) + streams(1, 2:8) .* reab_pct';
+blood(2, 1) = sum(blood(2, 2:8));
+
+%  2. Descending Limb [Input: Stream 2 -> Output: Stream 3] 
+reab_desc = [0; 0; 0; 0.1; 0; 0; (15/34)];
+remaining_desc = 1-(reab_desc);
+streams(3, 2:8) = streams(2, 2:8).* remaining_desc';
+streams(3, 1) = sum(streams(3, 2:8));
+blood(3, 2:8) = blood(2, 2:8) + streams(2, 2:8) .* reab_desc';
+blood(3,1) = sum(blood(3,2:8));
+
+%  3. Ascending Limb [Input: Stream 3 -> Output: Stream 4] 
+reab_asc = [(5/7); 0.409; 0; (1/9); (5/8); 0; 0];
+remaining_asc = 1-(reab_asc);
+streams(4, 2:8) = streams(3, 2:8) .* remaining_asc';
+streams(4, 1) = sum(streams(4, 2:8));
+blood(4, 2:8) = blood(3, 2:8) + streams(3, 2:8) .* reab_asc';
+blood(4, 1) = sum(blood(4, 2:8));
+
+%  4. DCT [Input: Stream 4 -> Output: Stream 5] 
+reab_dct = [0.5; 0.0865; (17/30); 0; 0.5; 0; 15/38];
+remaining_dct = 1-(reab_dct);
+streams(5, 2:8) = streams(4, 2:8) .* remaining_dct';
+streams(5, 1) = sum(streams(5, 2:8));
+blood(5, 2:8) = blood(4, 2:8) + streams(4, 2:8) .* reab_dct';
+blood(5, 1) = sum(blood(5, 2:8))
+
+%  5. Cortical Collecting Duct [Input: Stream 5 -> Output: Stream 6] 
+reab_cort_cd = [0.4; 0.1894; (9/13); 0.03125; (7/15); 0; 0.075];
+remaining_cort_cd = 1 - (reab_cort_cd);
+streams(6, 2:8) = streams(5, 2:8) .* remaining_cort_cd';
+streams(6, 1) = sum(streams(6, 2:8));
+blood(6, 2:8) = blood(5, 2:8) + streams(5, 2:8) .* reab_cort_cd';
+blood(6, 1) = sum(blood(6, 2:8));
+
+%  6. Medullary Collecting Duct [Input: Stream 6 -> Output: Stream 7] 
+reab_med_cd = [0.5; 0.2103; 0.25; (9/47); (3/8); 0; (8/13)];
+remaining_med_cd = 1 - (reab_med_cd);
+streams(7, 2:8) = streams(6, 2:8) .* remaining_med_cd';
+streams(7, 1) = sum(streams(7, 2:8));
+blood(7, 2:8) = blood(6, 2:8) + streams(6, 2:8) .* reab_med_cd';
+blood(7, 1) = sum(blood(7, 2:8));
+
+%  3. results
+stream_labels = {'1 (PCT In)', '2 (Desc In)', '3 (Asc In)', '4 (DCT In)', '5 (Cort. CD In)', '6 (Med. CD In)', '7 (Final Urine)'};
+species_labels_n = {'n_Na+', 'n_K+', 'n_HCO3-', 'n_Urea', 'n_Cl-', 'n_Glucose', 'n_H2O'};
+species_labels_c = {'C_Na+', 'C_K+', 'C_HCO3-', 'C_Urea', 'C_Cl-', 'C_Glucose'};
+
+blood_labels = {'1 (PCT Out)', '2 (Desc Out)', '3 (Asc Out)', '4 (DCT Out)', '5 (Cort. CD Out)', '6 (Med. CD Out)', '7 (Final Blood)'};
+blood_labels_n = {'n_Na+', 'n_K+', 'n_HCO3-', 'n_Urea', 'n_Cl-', 'n_Glucose', 'n_H2O'};
+blood_labels_c = {'C_Na+', 'C_K+', 'C_HCO3-', 'C_Urea', 'C_Cl-', 'C_Glucose'};
+
+
+%  Table 1 & 2: Molar Flow Rates and Concentrations 
+volume_L = streams(:,8) * 18 /1000
+concentrations = streams(:, 2:7) ./ volume_L
+fprintf('\n\n TABLE 1: Molar Flow Rates (mol/hr) \n');
+fprintf('%-16s', 'Stream');
+for j = 1:length(species_labels_n), fprintf('\t%s', species_labels_n{j}); end, fprintf('\n');
+for i = 1:7
+    fprintf('%-16s', stream_labels{i});
+    fprintf('\t%5.4f\t%5.4f\t%5.4f\t%5.4f\t%5.4f\t%5.4f\t\t%5.2f\n', streams(i, 2:8));
+end
+fprintf('\n\n TABLE 2: Solute Concentrations (mol/L) \n');
+fprintf('%-16s', 'Stream');
+for j = 1:length(species_labels_c), fprintf('\t%s', species_labels_c{j}); end, fprintf('\n');
+for i = 1:7
+    fprintf('%-16s', stream_labels{i});
+    fprintf('\t%5.4f\t%5.4f\t%5.4f\t%5.4f\t%5.4f\t%5.4f\n', concentrations(i, :));
+end
+
+%  Table 3 & 4: Blood Molar Flow Rates and Concentrations 
+volume_L_blood = blood(:,8) * 18 /1000
+concentrations_blood = blood(:, 2:7) ./ volume_L_blood
+fprintf('\n\n TABLE 3: Blood Molar Flow Rates (mol/hr) \n');
+fprintf('%-16s', 'Stream');
+for j = 1:length(blood_labels_n), fprintf('\t%s', blood_labels_n{j}); end, fprintf('\n');
+for i = 1:7
+    fprintf('%-16s', blood_labels{i});
+    fprintf('\t%5.4f\t%5.4f\t%5.4f\t%5.4f\t%5.4f\t%5.4f\t\t%5.2f\n', blood(i, 2:8));
+end
+fprintf('\n\n TABLE 4: Blood Solute Concentrations (mol/L) \n');
+fprintf('%-16s', 'Stream');
+for j = 1:length(blood_labels_c), fprintf('\t%s', blood_labels_c{j}); end, fprintf('\n');
+for i = 1:7
+    fprintf('%-16s', blood_labels{i});
+    fprintf('\t%5.4f\t%5.4f\t%5.4f\t%5.4f\t%5.4f\t%5.4f\n', concentrations_blood(i, :));
+end
+
+
+%  4. plotting
+stream_indices_for_plotting = 1:7;
+
+%  PLOT 1: Solute Flow Rates (Log Scale) 
+figure('Name', [scenarioName, ': Solute Flow Rates (Log)']);
+semilogy(stream_indices_for_plotting, streams(:,2), '-s', 'LineWidth', 2, 'DisplayName', 'Na+'); hold on;
+semilogy(stream_indices_for_plotting, streams(:,6), '-^', 'LineWidth', 2, 'DisplayName', 'Cl-');
+semilogy(stream_indices_for_plotting, streams(:,5), '-p', 'LineWidth', 2, 'DisplayName', 'Urea');
+semilogy(stream_indices_for_plotting, streams(:,3), '-d', 'LineWidth', 2, 'DisplayName', 'K+');
+semilogy(stream_indices_for_plotting, streams(:,4), '-h', 'LineWidth', 2, 'DisplayName', 'HCO3-');
+semilogy(stream_indices_for_plotting, streams(:,7), '-x', 'LineWidth', 2, 'DisplayName', 'Glucose (zero)');
+hold off;
+title([scenarioName, ': Solute Flow Rates (Log Scale)']);
+xlabel('Stream Number (Input to Segment)'); ylabel('Molar Flow Rate (mol/hr)');
+legend('show', 'Location', 'southwest'); grid on; xticks(stream_indices_for_plotting); xticklabels(stream_labels); xtickangle(45);
+
+%  PLOT 2: Concentration of All Solutes 
+figure('Name', [scenarioName, ': Solute Concentrations']);
+plot(stream_indices_for_plotting, concentrations(:,1), '-s', 'LineWidth', 2, 'DisplayName', 'Na+'); hold on;
+plot(stream_indices_for_plotting, concentrations(:,5), '-^', 'LineWidth', 2, 'DisplayName', 'Cl-');
+plot(stream_indices_for_plotting, concentrations(:,4), '-p', 'LineWidth', 2, 'DisplayName', 'Urea');
+plot(stream_indices_for_plotting, concentrations(:,2), '-d', 'LineWidth', 2, 'DisplayName', 'K+');
+plot(stream_indices_for_plotting, concentrations(:,3), '-h', 'LineWidth', 2, 'DisplayName', 'HCO3-');
+plot(stream_indices_for_plotting, concentrations(:,6), '-x', 'LineWidth', 2, 'DisplayName', 'Glucose (zero)');
+hold off;
+title([scenarioName, ': Solute Concentrations Along the Nephron']);
+xlabel('Stream Number (Input to Segment)'); ylabel('Concentration (mol/L)');
+legend('show', 'Location', 'best'); grid on; xticks(stream_indices_for_plotting); xticklabels(stream_labels); xtickangle(45);
+
+end
+
+
+
+clc;
+clear;
+close all;
+
+% Normal starting concentrations.
+health_Na    = 0.140;
+health_K     = 0.00425;
+health_HCO3  = 0.024;
+health_Urea  = 0.00475;
+health_Cl    = 0.101;
+health_glucose = 0.07;
+[healthy_streams] = nephronModel4('Healthy State', health_Na, health_K, health_HCO3, health_Urea, health_Cl, health_glucose);
+pause;
